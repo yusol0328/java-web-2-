@@ -23,9 +23,9 @@ public class BoardController {
 
     // @GetMapping // 목록 : GET /board (누구나)
     // public String list(Model model) {
-    //     List<Post> posts = postService.findAll();
-    //     model.addAttribute("posts", posts);
-    //     return "board/list";
+    // List<Post> posts = postService.findAll();
+    // model.addAttribute("posts", posts);
+    // return "board/list";
     // }
 
     @GetMapping("/write") // 글쓰기 화면 : GET /board/write (로그인 필요)
@@ -44,11 +44,11 @@ public class BoardController {
         }
     }
 
-    @GetMapping("/{id}") // 상세 : GET /board/3 (누구나)
+    @GetMapping("/{id}")
     public String detail(@PathVariable Long id, Model model) {
-        Post post = postService.findById(id);
+        Post post = postService.read(id); // findById를 read로 수정. (조회수 +1) - 9주차 연습문제 1번
         model.addAttribute("post", post);
-        model.addAttribute("comments", commentService.findByPost(post)); // ② 댓글 목록 → 화면에 댓글 영역
+        model.addAttribute("comments", commentService.findByPost(post));
         return "board/detail";
     }
 
@@ -89,5 +89,12 @@ public class BoardController {
         model.addAttribute("page", posts);
         model.addAttribute("keyword", keyword); // 검색창에 검색어 유지, 페이지 링크에도 붙인다
         return "board/list";
+    }
+
+    @GetMapping("/my") // 내가 쓴 글 : GET /board/my (로그인 필요) - 9주차 연습문제 1 
+    public String my(Principal principal, Model model) {
+        model.addAttribute("posts", postService.findMine(principal.getName()));
+        model.addAttribute("listTitle", "내가 쓴 글"); // 제목이 바뀌고 검색창이 숨겨진다
+        return "board/list"; // 목록 화면... 재사용? 그거 
     }
 }

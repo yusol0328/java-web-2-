@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.demo.model.domain.Member; // 두 파일 모두
+import java.util.List;
 
 @Repository // 게시글 리포지토리 : save, findAll, findById, delete 는 이미 있다
 public interface PostRepository extends JpaRepository<Post, Long> {
@@ -19,6 +20,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Page<Post> search(@Param("keyword") String keyword, Pageable pageable);
 
     boolean existsByAuthor(Member author); // 이 회원이 쓴 글이 있는지
+
+    List<Post> findByAuthor_UsernameOrderByIdDesc(String username); // 내가 쓴 길 및 최신글이 위로 (9주차 연습문제))
     
 }
 

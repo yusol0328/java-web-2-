@@ -21,6 +21,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import java.util.Collection;
 
+import org.springframework.transaction.annotation.Transactional;
+
 @Service // 게시판 서비스
 public class PostService {
     @Autowired
@@ -125,5 +127,16 @@ public class PostService {
     private boolean isAdmin() { // 로그인한 사람이 관리자(ROLE_ADMIN)인지
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    @Transactional // 조회수가 바뀐 값은 @트랜잭션이 끝날 때 자동으로 업데이트되도록 
+    public Post read(Long id) { // 조회수+1 하는 용 (9주차 연습문제 1..)
+        Post post = findById(id);
+        post.setViewCount(post.getViewCount() + 1);
+        return post;
+    }
+
+    public List<Post> findMine(String username) { // 내가 쓴 글
+        return postRepository.findByAuthor_UsernameOrderByIdDesc(username);
     }
 }

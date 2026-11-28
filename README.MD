@@ -336,3 +336,76 @@ URL 매핑과 컨트롤러 추가하기
 3. 예외 및 에러 처리
    - ResponseEntity: HTTP 상태 코드와 응답 본문을 함께 제어하는 객체
    - IllegalArgumentException: 잘못된 인자 전달 시 발생하는 예외 처리 및 400 Bad Request 반환
+
+
+## 9주차 | 게시판 CRUD와 본인 확인 
+
+### 실행 내용
+1. 게시판 만들기(CRUD)
+    - 1단계 : 제공 화면 복사 
+    <img src="/images/assignment/자바_9주차_1.png">
+    게시판 탭 추가 
+    <img src="/images/assignment/자바_9주차_2.png">
+    게시판+글 목록 화면
+    - 2단계 : 글 엔티티 만들기 (작성자 연결)
+        - Post.java, PostForm.java, PostRepository.java, PostService.java, BoardController.java를 생성한다.
+        - Postform : 화면->컨트롤러로 넘어오는 입력값(제목+내용)을 담는다. (IN DTO폴더)
+        - Post : DB에 저장되는 데이터 (제목, 내용, 작성자, 작성일)를 담아 둘을 구분한다. 작성자는 '화면'에서 받지 않고, 서버가 로그인한 회원으로 정해 Post에 연결한다. (IN domain 폴더)
+        - PostRepository : Post를 저장 및 조회하는 DB접근 인터페이스이다. (IN repository폴더)
+        - PostService : PostForm내부의 요소가 모두 갖춰져 있는지 검증 및 검사하고, username을 통해 작성자를 DB에서 찾아 연결, 전부 맞아떨어지면 작성 시간 등을 채워 포스트를 저장한다. (IN service 폴더)
+        - BoardController : GET, POST 등 게시판의 요청을 받아 서비스에 넘기고, 템플릿을 렌더링하거나 URL로 보내는 등 화면 연결을 담당한다. (IN controller 폴더)
+        <img src="/images/assignment/자바_9주차_2(2).png">
+        글쓰기 화면(제목+내용)
+        <img src="/images/assignment/자바_9주차_2(3).png">
+        글 목록 
+    - 3, 4단계 : 글쓰기, 목록, 상세 보기 
+        - 글쓰기 후 상세 화면으로 이동하고, 작성자가 로그인한 회원으로 저장되는가
+        - 목록에 작성자(이름)가 잘 표시되는가
+         <img src="/images/assignment/자바_9주차_2(4).png">
+         게시글 글 세부 화면
+        - 로그인 여부에 따라 결과가 다른가 (비로그인: 목록·상세는 열람 가능, 글쓰기 버튼 숨김, /board/write 접근 시 로그인 화면 / 로그인: 글쓰기 가능)
+         <img src="/images/assignment/자바_9주차_2(5).png">
+        게시글 세부 화면 (수정+삭제 버튼 추가)
+        - 제목을 클릭했을 때 존재하는 글은 상세 정보가 표시되고, 존재하지 않는 글(예: /board/999)은 404 화면이 나오는가
+    - 5단계 : 수정, 삭제 (문제:남의 글도 고쳐진다.)
+        - PostService에 코드를 추가한다. 
+            - 1) 수정 화면에 보여줄 글 조회 (본인 글만)
+            - 2) 글 수정(본인 확인, 검증, 수정 시간 기록, UPDATE)
+            - 3) 글 삭제 (본인 또는 관리자만, DELETE)
+        - BoardController에 코드를 추가한다.
+            - 1) 수정 화면 GET (기존 내용을 채운 수정 모드 form 리턴)
+            - 2) 수정 처리 POST (성공하면 상세 화면으로 redirect, 검증 실패하면 form 다시 표시)
+            - 3) 삭제 처리 POST (삭제 후 목록으로 redirect, 삭제 메시지 표시)
+2. 본인확인을 통한 본인 글만 수정 및 삭제 
+    - 6단계 : 본인 확인 (서버가 글의 주인을 확인)
+        - 로그인한 사람=글쓴이가 일치하는지의 여부를 서버가 확인하도록 해야 한다. -> 수정은 본인만, 삭제는 본인or관리자만. 
+        - PostService를 수정한다. 
+            - 1) findForEdit() -> 수정화면에 본인글만 보이도록
+            - 2) delete() -> 글 삭제는 본인 or 관리자만. 
+            - 3) 메서드 추가 (글쓴이 본인 확인, 관리자 여부 확인)
+        <img src="/images/assignment/자바_9주차_3.png">
+        403 접근 권한 제한 
+
+### 학습 기록
+1. 게시판(CRUD)는 4가지 기능(쓰기CREATE, 읽기READ, 수정UPDATE, 삭제DELETE)를 지니고 각각의 화면 주소 접근 방식/메서드로 구성된다.
+2. 역할을 계층으로 나누어 관리한다. 컨트롤러는 요청을 받아 화면을 연결하고, 서비스는 검증, 본인확인 등과 같은 실제 규칙을 처리하며, 리포지토리는 DB접근만 맡는다. 
+3. PostForm은 입력값, Post는 저장 데이터로 분리된다. 
+4. 작성자와 작성 시간은 사용자가 정하면 x, 서버가 정하도록 한다.
+5. 남의 글도 수정 및 삭제되지 않기 위해선 버튼을 숨기는 것 뿐만이 아닌, 서버에서 글쓴이를 비교하도록 한다. (checkWriter를 이용.)
+
+### 연습문제 
+1. 조회수 : 상세 화면을 열 때마다 viewCount 1 증가 
+    - PostService에서 read(id)를 추가, 글을 조회하여 viewCount를 1 올려 반환하도록 했다. 
+    - BoardController의 detail()에서 findById(id)가 아닌 read(id)를 호출하면 찾기만 하는 것이 아닌, 조회를 올리고 반환하는 것이 가능하다. 
+    <img src="/images/assignment/자바_9주차_4.png">
+    게시글 내에서 조회가 표시됨 
+    <img src="/images/assignment/자바_9주차_5.png">
+    글 목록에서 조회가 표시됨
+2. 내가 쓴 글 모아 보기 
+    - PostRepository에 메서드 이름을 추가한다. (작성자의 유저네임을 찾아서, 번호를 큰 순서로 올리도록 할 것.)
+    - PostService에 findMine(), BoardController에 /board/my를 추가. 로그인한 사람의 글만 조회하고, 목록 화면을 재사용하고 listTitle을 '내가 쓴 글'로 넘긴다.
+    - 비로그인 접근은 SecurityConfig의 authenticated 규칙에 따라 로그인 화면으로 이동한다.
+    <img src="/images/assignment/자바_9주차_5(2).png">
+    내가 쓴 글 모음 
+
+
