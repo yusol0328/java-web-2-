@@ -409,3 +409,85 @@ URL 매핑과 컨트롤러 추가하기
     내가 쓴 글 모음 
 
 
+## 10주차 | 페이징 검색과 댓글 
+
+### 실행 내용
+1. 제공 화면 복사, 테스트 글 105개
+<img src="/images/assignment/자바_10주차_1.png">
+
+2. 페이징 
+    - 1) 서비스    
+        - PostService에 Pageable, Page를 추가한다.
+            - Pageable : 몇 번째 페이지, 몇 개씩, 어떤 순서로(요청)
+            - Page : 이번 페이지의 글 + 페이지 정보 (결과)
+        - 한 페이지에 보여줄 글 수를 지정(PAGE_SIZE), 몇 페이지부터 시작할지를 결정(Math.max(page, 0)), 정렬 순서를 정함(Sort.by(DESC, "id)). 
+        <img src="/images/assignment/자바_10주차_2.png">
+    - 2) 컨트롤러
+        - BoardController의 list()를 변경한다. 
+        - 목록을 GET으로 얻고, 페이지 단위로 개수마다 나눔, 이번 페이지의 글 목록 지정(getContent()), 페이지 정보를 부여 
+3. 검색
+    - JPQL : 쿼리를 직접 쓴다 (@Query), SQL과 거의 같으나 엔티티와 필드 이름으로 쓰게끔 한다.
+    - 1) 리포지토리 
+        - PostRepository에 추가한다. 
+        - LIKE %:keyword%를 통해 검색어가 들어간 게시글을 찾을 수 있도록 한다. 
+        - Pageable pageable을 이용해 맨 뒤에 두면 ORDER BY · LIMIT · count 를 스프링이 붙일 수 있게끔 한다. 
+    - 2) 서비스 
+        - PostService의 findPage()를 바꾼다. 
+        - 페이지 목록+검색을 실질적으로 진행시킨다. 
+    - 3) 컨트롤러
+        -BoardController의 list()를 바꾼다.
+        - 검색창에 검색어를 유지하고, 페이지 링크에도 붙이게끔 한다. @RequestParam을 활용한다. 
+    <img src="/images/assignment/자바_10주차_3.png">
+    <img src="/images/assignment/자바_10주차_3(2).png"> 
+4. 댓글 쓰기 및 삭제 
+    - 댓글은 글 1개에 여러 개 달리는 1:N 관계이다. Comment가 post_id(글)와 member_id(작성자)를 외래 키로 가진다. (@ManyToOne)
+    - 1) 댓글 엔티티 (Comment, comments 테이블)
+        - 내용(필수, 500자까지)과 작성 시간(필수)을 정의한다.
+        - Post 쪽에는 @OneToMany(mappedBy = "post")로 댓글 목록을 두어 글에서 댓글을 꺼낼 수 있고, 글을 지우면 댓글도 함께 지운다.
+    <img src="/images/assignment/자바_10주차_4.png"> (댓글in게시글)
+    <img src="/images/assignment/자바_10주차_4(2).png"> (댓글)
+    <img src="/images/assignment/자바_10주차_4(3).png"> (댓글글자제한)
+    - 2) 댓글 리포지토리 : findByPostOrderByIdAsc로 글별 댓글을 오래된 순으로 조회한다. (Asc 오래된 순/Desc 최신 순)
+    - 3) 댓글 서비스 (CommentService)
+        - 쓰기 : 내용 검증(빈 값, 500자 초과) -> 없는 글이면 404 -> 로그인한 회원을 찾아 작성자로 연결 -> 작성 시간 기록 -> 저장 순
+        - 삭제 : 없는 댓글은 404, 관리자는 본인 확인을 건너뛰고, 그 외에는 본인 댓글만 삭제하며 남의 댓글은 403
+    <img src="/images/assignment/자바_10주차_5.png"> (댓글삭제)
+    <img src="/images/assignment/자바_10주차_5(2).png">(댓삭2.개인)
+    - 4) 댓글 컨트롤러 (CommentController, /board/{postId}/comments)
+        - 댓글 쓰기 POST : 로그인한 사람(Principal)의 username과 내용을 서비스에 넘기고, 상세 화면의 댓글 위치(#comments)로 redirect한다. 검증 실패 시 ?commentError를 붙여 안내 메시지를 띄운다.
+        - 댓글 삭제 POST /{id}/delete : 서비스에 삭제를 맡기고, 상세 화면으로 돌아가 ?commentDeleted로 삭제 메시지를 띄운다.
+        - 비로그인은 SecurityConfig의 authenticated 규칙에 따라 컨트롤러에 오기 전에 로그인 화면으로 이동한다.
+    - 화면(1차 안내)과 서버(진짜 검사)의 구분 : 댓글 쓴 사람에게는 삭제 버튼, 관리자에게는 관리자 삭제 버튼만 보이지만, 실제로 막는 건 서비스의 검사이다.
+
+5. 삭제 정리 
+    - 글 삭제 정리
+        - Post의 댓글 목록에 cascade=REMOVE를 두어, 글을 지우면 그 글의 댓글도 함께 지운다. 댓글은 post_id 외래 키(필수)를 가지므로, 이 설정이 없으면 댓글이 남은 글은 삭제 시 DB 오류가 난다.
+        - 삭제 버튼에 confirm 팝업을 달아 실수로 지우는 것을 막고, 삭제 후 목록에 삭제 메시지를 표시한다.
+        - 목록에는 post.comments.size()로 글마다 댓글 수를 표시한다.
+        <img src="/images/assignment/자바_10주차_6.png"> (게시판댓글갯수)
+        <img src="/images/assignment/자바_10주차_6(2).png"> (게시글삭제)
+        <img src="/images/assignment/자바_10주차_6(3).png">(글삭제팝업)
+    - 회원 삭제 정리 (리포지토리)
+        - PostRepository와 CommentRepository에 existsByAuthor(Member author)를 추가해, 이 회원이 쓴 글·댓글이 있는지 확인한다. (메서드 이름만으로 SELECT가 만들어진다.)
+    - 회원 삭제 정리 (서비스)
+        - MemberService의 deleteMember()에서 관리자만 실행하고(@PreAuthorize), 없는 회원이면 예외, 자기 자신이면 거부(checkNotMe)한다.
+        - 글이나 댓글이 있는 회원은 삭제할 수 없다는 메시지와 함께 거부하고, 모두 통과하면 삭제(DELETE)한다.
+        - 글과 댓글은 회원을 가리키는 외래 키(member_id, 필수)를 가지므로, 미리 확인하지 않으면 DB 오류가 난다.
+
+### 학습 기록
+1. 페이징 : 필요한 만큼 글을 "나눠서" 보여 주는 것. (페이지 번호, 더보기 버튼, 무한 스크롤 등의 방법이 있다. > 프로젝트에선 '페이지 번호' 방식을 사용한다.)
+2. 검색 : 글이 많아질수록 목록보다 검색으로. (프로젝트에서는 작은 게시판, DB의 LIKE를 이용하여 검색한다.)
+3. 댓글 : 글에 대한 대화가 일어나는 곳. (댓글 모습, 삭제 규칙이 필요된다.)
+
+### 연습문제 
+1. 내가 쓴 글 + 페이징 : GET /board/my?page=0
+    - PostRepository에 findByAuthor_Username(username, Pageable)을 추가한다. (메서드 이름 조회도 마지막에 Pageable만 더하면 Page가 된다.)
+    - PostService에 findMyPage()를 추가해 10개씩, 최신 글이 위로 오도록 조회한다.
+    - BoardController의 /board/my에서 page와 pageUrl("/board/my")을 넘겨, 페이지 링크가 /board/my?page=1로 바뀌게 한다.
+    <img src="/images/assignment/자바_10주차_연습1.png">
+2. 작성자로 검색
+    - PostRepository에 searchByWriter()를 추가한다. (JPQL : p.author.name LIKE %:name%, posts와 member가 자동으로 JOIN된다.)
+    - PostService의 findPage()에서 type이 "writer"면 작성자 검색, 아니면 제목+내용 검색으로 나눈다.
+    - BoardController에서 type을 넘기면 검색 범위 선택 상자가 나타나고, 2페이지에서도 type=writer가 유지된다.
+    <img src="/images/assignment/자바_10주차_연습2.png">
+

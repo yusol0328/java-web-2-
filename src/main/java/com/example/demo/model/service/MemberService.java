@@ -17,6 +17,7 @@ import java.util.Optional;
 
 import com.example.demo.model.repository.PostRepository;
 import com.example.demo.model.repository.CommentRepository;
+import com.example.demo.model.repository.EnrollmentRepository;
 
 @Service // 서비스 등록
 public class MemberService implements UserDetailsService {
@@ -28,13 +29,15 @@ public class MemberService implements UserDetailsService {
     private PostRepository postRepository;
     @Autowired
     private CommentRepository commentRepository;
+    @Autowired
+    private EnrollmentRepository enrollmentRepository;
 
     public Member signup(MemberForm form) { // 회원가입
-        
+
         if (isBlank(form.getUsername()) || isBlank(form.getPassword()) || isBlank(form.getName())) {
             throw new IllegalArgumentException("아이디, 비밀번호, 이름은 필수입니다.");
         }
-       
+
         if (memberRepository.existsByUsername(form.getUsername())) {
             throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
         }
@@ -101,6 +104,10 @@ public class MemberService implements UserDetailsService {
         if (postRepository.existsByAuthor(member) || commentRepository.existsByAuthor(member)) {
             throw new IllegalArgumentException("작성한 글이나 댓글이 있는 회원은 삭제할 수 없습니다.");
         }
+
+        if (enrollmentRepository.existsByMember(member)) {
+            throw new IllegalArgumentException("신청 내역이 있는 회원은 삭제할 수 없습니다.");
+        }
         memberRepository.delete(member); // DELETE
     }
 
@@ -108,7 +115,7 @@ public class MemberService implements UserDetailsService {
         return memberRepository.findById(id);
     }
 
-    //검색 메서드 추가 (8주차 연습문제)
+    // 검색 메서드 추가 (8주차 연습문제)
     public List<Member> search(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return findAll(); // 검색어가 없으면 전체 목록
@@ -116,7 +123,7 @@ public class MemberService implements UserDetailsService {
         return memberRepository.findByUsernameContainingOrNameContaining(keyword, keyword);
     }
 
-    //임시 추가 메서드 (cheackNotMe 빨간줄 해결) 
+    // 임시 추가 메서드 (cheackNotMe 빨간줄 해결)
     private void checkNotMe(Member targetMember) {
         // 현재 로그인한 사용자의 username(아이디) 가져오기
         String loginUsername = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -128,6 +135,3 @@ public class MemberService implements UserDetailsService {
     }
 
 }
-
-
-

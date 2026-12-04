@@ -75,26 +75,52 @@ public class BoardController {
         }
     }
 
-    @PostMapping("/{id}/delete") // 삭제 처리 : POST /board/3/delete
+    @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id) {
-        postService.delete(id);
-        return "redirect:/board?deleted"; // 목록 + "삭제되었습니다"
+        try {
+            postService.delete(id);
+        } catch (IllegalStateException e) {
+            return "redirect:/board/" + id + "?deleteError"; // 신청자가 있는 모집글
+        }
+        return "redirect:/board?deleted";
     }
 
-    @GetMapping // 목록 : GET /board?page=0&keyword=스프링 (누구나)
+    // @GetMapping // 목록 : GET /board?page=0&keyword=스프링 (누구나)
+    // public String list(@RequestParam(defaultValue = "0") int page,
+    // @RequestParam(required = false) String keyword, Model model) {
+    // Page<Post> posts = postService.findPage(keyword, page);
+    // model.addAttribute("posts", posts.getContent());
+    // model.addAttribute("page", posts);
+    // model.addAttribute("keyword", keyword); // 검색창에 검색어 유지, 페이지 링크에도 붙인다
+    // return "board/list";
+    // }
+
+    @GetMapping
     public String list(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(required = false) String keyword, Model model) {
-        Page<Post> posts = postService.findPage(keyword, page);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "all") String type, Model model) {
+        Page<Post> posts = postService.findPage(keyword, type, page);
         model.addAttribute("posts", posts.getContent());
         model.addAttribute("page", posts);
-        model.addAttribute("keyword", keyword); // 검색창에 검색어 유지, 페이지 링크에도 붙인다
+        model.addAttribute("keyword", keyword);
+        model.addAttribute("type", type); // 넘기면 검색 범위 선택 상자가 나타난다
         return "board/list";
     }
 
-    @GetMapping("/my") // 내가 쓴 글 : GET /board/my (로그인 필요) - 9주차 연습문제 1 
-    public String my(Principal principal, Model model) {
-        model.addAttribute("posts", postService.findMine(principal.getName()));
-        model.addAttribute("listTitle", "내가 쓴 글"); // 제목이 바뀌고 검색창이 숨겨진다
-        return "board/list"; // 목록 화면... 재사용? 그거 
+    // @GetMapping("/my") // 내가 쓴 글 : GET /board/my (로그인 필요) - 9주차 연습문제 1
+    // public String my(Principal principal, Model model) {
+    // model.addAttribute("posts", postService.findMine(principal.getName()));
+    // model.addAttribute("listTitle", "내가 쓴 글"); // 제목이 바뀌고 검색창이 숨겨진다
+    // return "board/list"; // 목록 화면... 재사용? 그거
+    // }
+
+    @GetMapping("/my") // 내가 쓴 글 : GET /board/my?page=0 (로그인 필요)
+    public String my(@RequestParam(defaultValue = "0") int page, Principal principal, Model model) {
+        Page<Post> posts = postService.findMyPage(principal.getName(), page);
+        model.addAttribute("posts", posts.getContent());
+        model.addAttribute("page", posts);
+        model.addAttribute("listTitle", "내가 쓴 글");
+        model.addAttribute("pageUrl", "/board/my"); // 페이지 링크가 /board/my?page=1 로 바뀐다
+        return "board/list";
     }
 }

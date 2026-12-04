@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.demo.model.domain.Member;
 import com.example.demo.model.domain.Post;
 import com.example.demo.model.dto.PostForm;
+import com.example.demo.model.repository.EnrollmentRepository;
 import com.example.demo.model.repository.MemberRepository;
 import com.example.demo.model.repository.PostRepository;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +30,7 @@ public class PostService {
     private PostRepository postRepository;
     @Autowired
     private MemberRepository memberRepository;
+
     @Autowired // [11주차] 단계 2 : 업로드 파일 저장소 (제공 코드)
     private FileStore fileStore;
 
@@ -76,13 +78,25 @@ public class PostService {
     // 10 OFFSET page*10
     // }
 
-    // [10주차] 단계 2 : 페이지 목록 + 검색 (검색어가 없으면 전체)
-    public Page<Post> findPage(String keyword, int page) {
+    // // [10주차] 단계 2 : 페이지 목록 + 검색 (검색어가 없으면 전체)
+    // public Page<Post> findPage(String keyword, int page) {
+    // PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE,
+    // Sort.by(Sort.Direction.DESC, "id"));
+    // if (keyword == null || keyword.isBlank()) { // 앞이 true면 뒤를 실행하지 않음
+    // return postRepository.findAll(pageable);
+    // }
+    // return postRepository.search(keyword.trim(), pageable); // 검색 결과도 10개씩
+    // }
+
+    public Page<Post> findPage(String keyword, String type, int page) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
-        if (keyword == null || keyword.isBlank()) { // 앞이 true면 뒤를 실행하지 않음
+        if (keyword == null || keyword.isBlank()) {
             return postRepository.findAll(pageable);
         }
-        return postRepository.search(keyword.trim(), pageable); // 검색 결과도 10개씩
+        if ("writer".equals(type)) { // 작성자 검색
+            return postRepository.searchByWriter(keyword.trim(), pageable);
+        }
+        return postRepository.search(keyword.trim(), pageable); // 제목+내용 검색
     }
 
     // [11주차] 단계 3 : 바구니에 담긴 글들 (번호 목록으로 한 번에)
@@ -110,13 +124,6 @@ public class PostService {
         return postRepository.save(post); // id 가 있으니 UPDATE
     }
 
-    public void delete(Long id) { // 글 삭제 (본인 또는 관리자)
-        Post post = findById(id);
-        if (!isAdmin())
-            checkWriter(post); // ★ 추가 : 관리자는 누구 글이든 삭제 가능
-        postRepository.delete(post);
-    }
-
     private void checkWriter(Post post) { // 로그인한 사람이 글쓴이인지 → 아니면 403
         String loginUsername = SecurityContextHolder.getContext().getAuthentication().getName();
         if (!post.getAuthor().getUsername().equals(loginUsername)) {
@@ -129,14 +136,33 @@ public class PostService {
         return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
     }
 
-    @Transactional // 조회수가 바뀐 값은 @트랜잭션이 끝날 때 자동으로 업데이트되도록 
+    @Transactional // 조회수가 바뀐 값은 @트랜잭션이 끝날 때 자동으로 업데이트되도록
     public Post read(Long id) { // 조회수+1 하는 용 (9주차 연습문제 1..)
         Post post = findById(id);
         post.setViewCount(post.getViewCount() + 1);
         return post;
     }
 
-    public List<Post> findMine(String username) { // 내가 쓴 글
-        return postRepository.findByAuthor_UsernameOrderByIdDesc(username);
+    // public List<Post> findMine(String username) { // 내가 쓴 글
+    // return postRepository.findByAuthor_UsernameOrderByIdDesc(username);
+    // }
+
+    public Page<Post> findMyPage(String username, int page) { // 내가 쓴 글 (10개씩, 최신 글이 위로)
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
+        return postRepository.findByAuthor_Username(username, pageable);
+    }
+
+    @Autowired
+    private EnrollmentRepository enrollmentRepository; // 필드 추가 (import도)
+
+    public void delete(Long id) {
+        Post post = findById(id);
+        if (!isAdmin())
+            checkWriter(post);
+        if (enrollmentRepository.existsByPost(post)) { // 신청자가 있으면 막는다
+            throw new IllegalStateException("신청자가 있는 모집글은 삭제할 수 없습니다.");
+        }
+        postRepository.delete(post);
+        fileStore.delete(post.getPosterFile()); // 3) 포스터 파일도 삭제 (없으면 null → 아무 일 없음)
     }
 }

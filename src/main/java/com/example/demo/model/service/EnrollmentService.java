@@ -18,6 +18,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.demo.model.dto.Notification;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.access.AccessDeniedException;
+
 @Service // [11주차] 단계 4 : 신청 서비스
 public class EnrollmentService {
     @Autowired
@@ -73,5 +77,17 @@ public class EnrollmentService {
             }
         }
         return postIds.size();
+    }
+
+    @Transactional // 두 작업(신청 내역 삭제 + 인원 -1)을 한 트랜잭션으로
+    public void cancel(Long enrollmentId, String username) {
+        Enrollment enrollment = enrollmentRepository.findById(enrollmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청 내역이 없습니다."));
+        if (!enrollment.getMember().getUsername().equals(username)) { // 본인 신청만 (남의 것은 403)
+            throw new AccessDeniedException("본인 신청만 취소할 수 있습니다.");
+        }
+        Post post = enrollment.getPost();
+        post.setAppliedCount(post.getAppliedCount() - 1); // save() 없이 변경 감지로 UPDATE
+        enrollmentRepository.delete(enrollment); // DELETE 신청 내역
     }
 }

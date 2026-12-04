@@ -72,4 +72,11 @@ public class CartController {
         }
         return "redirect:/cart";
     }
+
+    @PostMapping("/enrollments/{id}/cancel") // 신청 취소 : POST /cart/enrollments/7/cancel
+    public String cancel(@PathVariable Long id, Principal principal, RedirectAttributes redirect) {
+        enrollmentService.cancel(id, principal.getName());
+        redirect.addFlashAttribute("message", "신청이 취소되었습니다.");
+        return "redirect:/cart";
+    }
 }
