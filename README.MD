@@ -208,7 +208,7 @@ URL 매핑과 컨트롤러 추가하기
     - @RequestParam(required = false) 와 findByUsernameContainingOrNameContaining 사용
     <img src="/images/assignment/자바_8주차_11.png">
 2. 오류 처리 한 곳에 모으기 
-    - 컨트롤러의 반복되던 try-catch를 제거하고, @RestControllerAdvice(ExceptionController)에서 IllegalArgumentException을 400 + {"error": "..."}로 한 번에 처리
+    - 컨트롤러의 반복되던 try-catch를 제거하고, @RestControllerAdvice(ApiExceptionHandler)에서 IllegalArgumentException을 400 + {"error": "..."}로 한 번에 처리
     - 제거 전과 동일한 결과가 나오는 것을 확인
         - 관리자 계정으로 자기 자신의 권한 변경 불가능 
         <img src="/images/assignment/자바_8주차_12.png">
@@ -578,7 +578,7 @@ URL 매핑과 컨트롤러 추가하기
         - 2) 이벤트 발행 : EnrollmentService.java에 관련 내용을 추가한다. 모집글을 쓴 사람에게 알릴 수 있도록 convertAndSendToUser로 모집글 작성자에게만 /user/queue/notifications로 전송한다.
         <img src="/images/assignment/자바_12주차_2.png">
 2. 신청, 댓글 알림 
-    - 13주차에서 계속 
+    - 연습문제 및 13주차에서 계속 
 
 ### 학습 기록
 1. WebSocket : 하나의 연결을 계속 열어 두고 서버와 클라이언트가 양방향으로 데이터를 주고받는 프로토콜이다. 실시간을 만드는 방법에 쓰이는, 자주 바뀌고 많은 사람이 봐야하는 경우에 이용된다.
@@ -603,7 +603,77 @@ URL 매핑과 컨트롤러 추가하기
 ## 13주차 | 동시성 제어와 선착순 신청 
 
 ### 실행 내용
+0. 문제 
+    - 1) 선착순 서비스
+        - 정해진 시각에 사용자가 한꺼번에 몰린다. 모집 정원은 한정되어 있으므로 (1) 정원 초과 금지, (2) 중복 신청 금지를 지켜야 한다.
+        - 서버는 같은 순간에 들어온 요청을 스레드로 동시에 처리한다.
+    - 2)  동시성 문제 
+        - 혼자 누르면 정상이지만, 여럿이 동시에 누르면 검사를 여럿이 함께 통과해 정원 초과, 신청 인원 숫자와 실제 신청 수의 불일치(갱신 분실), 중복 신청, 500 오류(교착 상태)가 생긴다.
+        - 해결 방법 : DB 잠금(FOR UPDATE) + DB 제약(UNIQUE)
+1. 선착순 신청(잠금)
+    - 1단계 : 신청 API
+        - 1) 컨트롤러 : 컨트롤러에 EnrollmentApiController.java 를 생성하여 동시 신청 실험용 신청 API를 세팅한다. 
+        - 2) 서버 검사(409) :  EnrollmentService.java 를 수정한다. API는 화면 담기 버튼을 거치지 않고, 서버에서 다시 검사할 수 있도록 한다. 정원이 마감되었다면 이미 신청되었다는 409 에러를 띄운다.
+        - 3) 409 응답 : 7주차에 만든 @RestControllerAdvice 클래스에 IllegalStateException 핸들러를 추가했다. 정원 마감, 이미 신청, 모집글이 아닌 글은 모두 409 Conflict + {"error": "..."}로 응답한다.
+        <img src="/images/assignment/자바_13주차_1.png">
+    - 2단계 : 30명 동시 신청(잠금 없음)
+        - 제공된 /rush.html에서 모집글 번호, 서로 다른 회원(user01~), 요청 수 30으로 동시에 보냈다.
+        - 결과 : 정원보다 많이 성공했고, 아무 잘못이 없는데 500도 발생했다.
+        <img src="/images/assignment/자바_13주차_2(정원보다 많이 성공).png">
+        <img src="/images/assignment/자바_13주차_2(2)(모집글 마감 뷰).png">
+        - SQL 3 확인 쿼리로 DB를 확인하니 신청인원(applied_count)과 실제신청(enrollments)이 어긋났다.
+        <img src="/images/assignment/자바_13주차_2(3)(sql을 통한 실제 신청현황 확인).png">
+    - 3단계 : 비관적 잠금 (FOR UPDATE)
+        - 1) PostRepository에 findByIdForUpdate()를 추가했다. @Lock(PESSIMISTIC_WRITE)가 SELECT... FOR UPDATE로 바뀌어 먼저 잡은 트랜잭션이 끝날 때까지 다른 요청은 기다린다.
+        - 2) EnrollmentService.confirm()에서 모집글을 읽는 findById를 findByIdForUpdate로 한 줄만 바꿨다.
+        - 결과 : 정원만큼만 성공하고 나머지는 409 "정원이 마감되었습니다", 500은 사라졌다. DB의 신청인원과 실제신청도 일치한다.
+        <img src="/images/assignment/자바_13주차_3(비관적 잠금 성공 뷰).png">
+        <img src="/images/assignment/자바_13주차_3(2)(비관적 잠금 성공 sql확인 뷰).png">
+
+2. 중복 신청 막기 
+    - 문제 확인 : 잠금을 넣었어도 user01 한 명이 같은 모집글(140, 141)에 여러 번 동시에 보내면 중복 신청이 들어간다. 모집글 행만 최신 값을 읽고(FOR UPDATE), "이미 신청" 검사는 트랜잭션 첫 조회 시점의 스냅숏을 보기 때문이다.
+    - 4단계 : UNIQUE 제약으로 중복 막기
+        - 1) Enrollment.java의 @Table에 @UniqueConstraint(columnNames = {"member_id", "post_id"})를 추가했다. 같은 회원과 같은 모집글은 DB가 한 줄만 허용한다.
+        - 2) EnrollmentService.confirm()의 save()를 try-catch로 감싸 DataIntegrityViolationException을 IllegalStateException("이미 신청한 모집글입니다")로 바꿔 던진다. 500 대신 409로 응답하고 트랜잭션은 롤백된다.
+        - 3) 중복 줄이 남은 채 재시작하면 제약이 조용히 생기지 않으므로, SQL 4 초기화 → 재시작 후 SQL 5로 member_id, post_id 두 줄이 나오는지 확인했다.
+        <img src="/images/assignment/자바_13주차_6(4단계 sql 확인).png">
+    - 테스트 1 : user01 혼자 30번 동시 신청
+        - 모집글 D(140) : 성공 1, 거절 29(정원 마감), 서버 오류 0
+        <img src="/images/assignment/자바_13주차_4(140 유저1_30번).png">
+        - 모집글 E(141) : 성공 1, 거절 29("이미 신청한 모집글입니다"), 서버 오류 0
+        <img src="/images/assignment/자바_13주차_4(2)(141 유저1_30번).png">
+        - SQL ③ 결과 D, E 모두 신청인원 1 = 실제신청 1, 중복 0이었다.
+        <img src="/images/assignment/자바_13주차_4(3)(140 , 141번 sql뷰 ).png">
+    - 테스트 2 : 서로 다른 회원 30명 동시 신청 (잠금 + UNIQUE)
+        - D(140) : 성공 1, 거절 29, 서버 오류 0
+        <img src="/images/assignment/자바_13주차_5(140 서로다른유저_30번).png">
+        - E(141) : 성공 5, 거절 25, 서버 오류 0
+        <img src="/images/assignment/자바_13주차_5(2)(141 서로다른유저_30번).png">
 
 ### 학습 기록
+1. 경쟁 상태(Race Condition) : "읽기 > 검사 > 저장" 사이의 틈에 다른 요청이 끼어들어, 결과가 누가 먼저 끝나느냐에 달린 상태이다. 
+2. 갱신 분실 : 둘 다 옛날 값으로 고쳐 저장해서 한 번의 변경이 사라지는 현상이다. 두 명이 신청했는데 신청인원은 1이 된다.
+3. 교착 상태(Deadlock) : 두 트랜잭션이 서로의 잠금을 기다리다 멈추는 상태이다. MySQL이 하나를 롤백해서 500이 된다. (Deadlock found when trying to get lock)
+4. DB 잠금(비관적 잠금) : 읽을 때 잠가서 같은 줄을 한 명씩 차례로 고치게 한다. 늦은 요청은 기다렸다가 최신 값으로 처리한다. 충돌이 잦은 선착순에 어울린다.
+5. 낙관적 잠금 : 저장할 때 버전을 비교하고 늦은 요청은 실패시킨다. 충돌이 드문 글 수정, 내 정보 수정 등에 어울린다.
+6. 스냅숏 읽기 : MySQL 기본 격리 수준(REPEATABLE READ)에서 보통 SELECT는 첫 조회 시점의 값을 본다. FOR UPDATE만 최신 값을 읽는다.
+7. DB 제약(UNIQUE) : 같은 줄이 두 번 들어가지 못하게 DB가 마지막으로 막는다. 코드 검사(existsBy...)는 친절한 안내이고, UNIQUE는 마지막 방어선이다. 둘 다 쓴다.
+8. 서버가 여러 대일 때 : 자바 synchronized는 서버 한 대의 메모리 안에서만 줄을 세우므로 소용이 없고, DB 잠금과 UNIQUE는 DB 하나를 함께 쓰면 동작한다.
+9. 정리 : 정원은 FOR UPDATE가, 중복은 UNIQUE가 지킨다. 동시성 버그는 동시에 보내 봐야 보인다.
 
 ### 연습문제 
+1. 신청기 개선하기 - 잠그는 순서
+    - 문제 : 모집글 F(142), G(143)를 함께 신청하는데 짝수 번째 회원은 순서를 거꾸로(G,F) 보낸다. 정원이 30으로 넉넉한데도 일부가 500(교착 상태)이 된다. 한 요청은 F를 잠그고 G를 기다리고, 다른 요청은 G를 잠그고 F를 기다려 서로의 잠금을 기다리기 때문이다.
+    - 1) 고치기 전 : 142,143, 서로 다른 회원 30명, "짝수 번째는 거꾸로" 체크로 실험했다. 성공 23, 서버 오류(500) 7이 나왔다. 짝수 번째 회원(143,142 순서)이 500을 받았다.
+        <img src="/images/assignment/자바_13주차_연습1(고치기 전).png">
+        - SQL 3 : F, G 모두 신청인원 23 = 실제신청 23이다. 500이 된 7건은 롤백되어 DB에 남지 않았다.
+        <img src="/images/assignment/자바_13주차_연습1(2)(고치기 전 sql뷰).png">
+    - 2) 고친 후 : confirm()에서 postIds를 TreeSet에 담아 번호 순으로 정렬한 뒤 잠그도록 했다. 모든 요청이 같은 순서(F -> G)로 잠그니 서로 기다리는 일이 없다.
+        - 결과 : 30명 모두 성공, 서버 오류 0.
+        <img src="/images/assignment/자바_13주차_연습2(고친 후).png">
+        - SQL 3 : F, G 모두 신청인원 30 = 실제신청 30으로 일치했다.
+        <img src="/images/assignment/자바_13주차_연습2(2)(고친 후 sql 뷰).png">
+    - 3) 정리 : 여러 행을 잠글 때는 모든 요청이 같은 순서로 잠가야 교착 상태가 생기지 않는다.
+
+
+## 기말고사 시험 정리 
