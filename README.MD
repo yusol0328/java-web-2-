@@ -54,6 +54,7 @@ URL 매핑과 컨트롤러 추가하기
 <img src="/images/assignment/자바_3주차_1.png" width="400">
 <img src="/images/assignment/자바_3주차_2.png" width="400">
 <img src="/images/assignment/자바_3주차_3.png" width="400">
+
 2. 성능 확인(원인 분석)
     - Lighthouse 성능 분석을 통해 Pc/모바일에서의 결과를 비교해 보았다.
     - PC/모바일 모두 가장 성능을 감소시킨 항목은 Performance였고, 두 번째로 감소시킨 항목은 SEO였다. 
@@ -358,7 +359,7 @@ URL 매핑과 컨트롤러 추가하기
         글쓰기 화면(제목+내용)
         <img src="/images/assignment/자바_9주차_2(3).png">
         글 목록 
-    - 3, 4단계 : 글쓰기, 목록, 상세 보기 
+    - 3, 4단계 : 글쓰기, 목록, 상세 보기
         - 글쓰기 후 상세 화면으로 이동하고, 작성자가 로그인한 회원으로 저장되는가
         - 목록에 작성자(이름)가 잘 표시되는가
          <img src="/images/assignment/자바_9주차_2(4).png">
@@ -677,3 +678,14 @@ URL 매핑과 컨트롤러 추가하기
 
 
 ## 기말고사 시험 정리 
+
+### 9주차 ppt 공부
+
+### 10주차 ppt 공부
+
+### 11주차 ppt 공부
+
+### 12주차 ppt 공부
+
+### 13주차 ppt 공부
+
