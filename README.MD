@@ -589,7 +589,7 @@ URL 매핑과 컨트롤러 추가하기
 1. 신청기 개선 - 실시간 취소 
     - 1) 이벤트 발행 : EnrollmentService.cancel()은 이미 @Transactional이므로, confirm()과 같은 방식으로 이벤트 두 줄만 추가한다.
         - 남은 자리 : eventPublisher.publishEvent(SeatMessage.from(post)) -> /topic/seats를 구독한 모든 브라우저에 전달되어 '마감 -> 모집 중'으로 바뀐다.
-        - 취소 알림 : new Notification(작성자 아이디, "OO님이 '...' 신청을 취소했습니다.", postId) → 모집글 작성자 한 명에게만 전달된다. (내 글에 내가 취소하면 생략)
+        - 취소 알림 : new Notification(작성자 아이디, "OO님이 '...' 신청을 취소했습니다.", postId) -> 모집글 작성자 한 명에게만 전달된다. (내 글에 내가 취소하면 생략)
     - 2) 순서 : appliedCount를 줄인 뒤에 이벤트를 만들어야 메시지에 감소된 숫자가 담긴다.
     - 3) RealtimeNotifier는 SeatMessage, Notification 두 타입의 리스너가 이미 있어 수정하지 않았다.
     - 확인 : 마감된 글을 취소하면 열어 둔 상세 화면이 새로고침 없이 '마감 -> 모집 중', 남은 자리 1로 바뀌고, admin 화면에 취소 알림 팝업이 뜬다.
@@ -636,7 +636,7 @@ URL 매핑과 컨트롤러 추가하기
     - 4단계 : UNIQUE 제약으로 중복 막기
         - 1) Enrollment.java의 @Table에 @UniqueConstraint(columnNames = {"member_id", "post_id"})를 추가했다. 같은 회원과 같은 모집글은 DB가 한 줄만 허용한다.
         - 2) EnrollmentService.confirm()의 save()를 try-catch로 감싸 DataIntegrityViolationException을 IllegalStateException("이미 신청한 모집글입니다")로 바꿔 던진다. 500 대신 409로 응답하고 트랜잭션은 롤백된다.
-        - 3) 중복 줄이 남은 채 재시작하면 제약이 조용히 생기지 않으므로, SQL 4 초기화 → 재시작 후 SQL 5로 member_id, post_id 두 줄이 나오는지 확인했다.
+        - 3) 중복 줄이 남은 채 재시작하면 제약이 조용히 생기지 않으므로, SQL 4 초기화 -> 재시작 후 SQL 5로 member_id, post_id 두 줄이 나오는지 확인했다.
         <img src="/images/assignment/자바_13주차_6(4단계 sql 확인).png">
     - 테스트 1 : user01 혼자 30번 동시 신청
         - 모집글 D(140) : 성공 1, 거절 29(정원 마감), 서버 오류 0
@@ -679,13 +679,93 @@ URL 매핑과 컨트롤러 추가하기
 
 ## 기말고사 시험 정리 
 
-### 9주차 ppt 공부
+### 9주차 ppt 공부 
+1. 함수·파라미터
+    - findForEdit(): 본인 글만 조회 -> 남의 글은 수정 화면 불가
+    - delete(): 본인 또는 관리자만 삭제 -> 그 외 403
+    - checkWriter(): 로그인 username과 글쓴이 비교 -> 다르면 예외
+    - read(id): 조회 + viewCount 1 증가 (findById는 조회만)
+    - findMine(), /board/my: 내 글만 최신순 조회 -> 목록 화면 재사용
 
-### 10주차 ppt 공부
+2. 용어 및 동작과정
+    - CRUD: 쓰기·읽기·수정·삭제, 상태를 바꾸면 POST
+    - 계층 분리: 컨트롤러(화면 연결) / 서비스(규칙) / 리포지토리(DB 접근)
+    - PostForm(입력값) / Post(저장 데이터) 분리 -> 작성자 조작 방지
+    - 작성자·시간은 서버가 지정 -> 남의 이름으로 작성 불가
+    - 버튼 숨김은 1차 안내, 서버의 본인 확인이 진짜 방어
+    - 403: 권한 없음 / 404: 글 없음
 
-### 11주차 ppt 공부
+### 10주차 ppt 공부 
+1. 함수·파라미터
+    - Pageable: 요청(페이지, 개수, 정렬) -> Page: 결과(글 목록 + 페이지 정보)
+    - PAGE_SIZE: 한 페이지 글 수
+    - Math.max(page, 0): 음수 페이지를 0으로 보정
+    - Sort.by(DESC, "id"): 최신 글이 위로
+    - getContent(): Page에서 글 목록만 꺼냄
+    - @Query + LIKE %:keyword%: JPQL로 검색어 포함 글 조회
+    - @RequestParam: page, keyword, type 값을 URL에서 받음
+    - findByPostOrderByIdAsc: 글별 댓글 오래된 순 (Desc는 최신 순)
+    - existsByAuthor(): 쓴 글·댓글 유무 확인 -> 있으면 회원 삭제 거부
+    - findByAuthor_Username(username, Pageable): 내 글 페이징
 
-### 12주차 ppt 공부
+2. 용어 및 동작과정
+    - JPQL: 엔티티·필드명으로 쓰는 쿼리, JOIN 자동
+    - 1:N: @ManyToOne(댓글->글) / @OneToMany(mappedBy)(글->댓글)
+    - cascade=REMOVE: 글 삭제 시 댓글도 삭제 (없으면 FK 오류)
+    - 회원 삭제 전 글·댓글 확인: FK 오류 방지
+    - 댓글 쓰기: 검증 -> 글 확인(404) -> 작성자 연결 -> 시간 기록 -> 저장
+    - 댓글 삭제: 본인 또는 관리자, 남의 댓글은 403
+
+### 11주차 ppt 공부 
+1. 함수·파라미터
+    - findAllById(): 바구니 글들을 한 번에 조회
+    - confirm(): 검사 -> INSERT -> 신청 인원 +1
+    - cancel(): 본인 확인 -> 내역 삭제 + 인원 -1 -> 마감이면 다시 모집 중
+    - existsByPost / existsByMember: 신청 내역 있으면 글·회원 삭제 막음
+    - fileStore.delete: 글 삭제 시 포스터 파일도 삭제
+    - 남은 자리 = 정원 − 신청 인원 (저장 안 하고 계산)
+
+2. 용어 및 동작과정
+    - 세션 바구니: 글 번호만 저장, Set으로 중복 방지, 로그아웃·장시간 미요청 시 소멸
+    - 담기·빼기는 POST (상태 변경)
+    - 트랜잭션: 여러 작업을 하나로 묶음 -> 실패 시 전부 롤백, 성공 시 커밋
+    - 프록시: 메서드를 감싸 트랜잭션 열기 -> 커밋/롤백
+    - 변경 감지: 값을 바꾸면 save() 없이 커밋 때 자동 UPDATE
+    - 파일 업로드: 크기 제한·형식 검사·이름 변경 필요
+    - WebConfig: /uploads/ 주소를 uploads 폴더에 연결
+
+### 12주차 ppt 공부 
+1. 함수·파라미터
+    - SimpMessagingTemplate: 서버 -> 브라우저 메시지 전송 도구
+    - convertAndSendToUser(받는 사람, 주소, 메시지): 한 사람에게만 전송
+    - publishEvent(): 직접 전송 대신 이벤트만 발행
+    - @TransactionalEventListener: 커밋 성공 시에만 전송 -> 롤백 시 미전송
+    - SeatMessage(record): 남은 자리 메시지 / Notification: 개인 알림 메시지
+    - /topic/seats: 전체 / /user/queue/notifications: 개인
+
+2. 용어 및 동작과정
+    - WebSocket: 연결 유지, 양방향 통신
+    - STOMP: 구독 · 발행 · 브로커 구조
+    - 커밋 뒤 전송: 롤백됐는데 "신청됨"이 뜨는 불일치 방지
+    - @Transactional이 없으면 이벤트 리스너가 실행되지 않음
+    - cancel(): 인원을 줄인 뒤 이벤트 생성 -> 감소된 숫자가 전달됨
+    - 내 글에 내가 한 행동은 알림 생략
 
 ### 13주차 ppt 공부
+1. 함수·파라미터
+    - findByIdForUpdate() + @Lock(PESSIMISTIC_WRITE): FOR UPDATE로 행 잠금 -> 정원만큼만 성공
+    - @UniqueConstraint(member_id, post_id): 중복 신청을 DB가 차단
+    - DataIntegrityViolationException -> IllegalStateException: 500 대신 409
+    - TreeSet 정렬 후 잠금: 모두 같은 순서로 잠가 교착 방지
+    - @RestControllerAdvice 409 핸들러: 정원 마감·중복·모집글 아님 -> 409 + {"error"}
 
+2. 용어 및 동작과정
+    - 경쟁 상태: 읽기 -> 검사 -> 저장 사이에 끼어들어 정원 초과·중복 발생
+    - 갱신 분실: 옛날 값으로 덮어써 변경 하나가 사라짐
+    - 교착 상태: 서로의 잠금을 기다리다 멈춤 -> 하나 롤백 -> 500
+    - 비관적 잠금: 읽을 때 잠금, 충돌 잦은 선착순에 적합
+    - 낙관적 잠금: 저장 때 버전 비교, 충돌 드문 수정에 적합
+    - 스냅숏 읽기(REPEATABLE READ): FOR UPDATE만 최신 값, 그래서 UNIQUE 필요
+    - existsBy는 안내, UNIQUE는 마지막 방어선
+    - synchronized: 서버 한 대 안에서만 유효, 여러 대면 DB 잠금·UNIQUE
+    - 정리: 정원은 FOR UPDATE, 중복은 UNIQUE
