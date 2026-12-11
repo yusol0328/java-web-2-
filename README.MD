@@ -556,3 +556,54 @@ URL 매핑과 컨트롤러 추가하기
     - 글의 댓글은 함께 지우지만(cascade), 신청 내역은 막는다. 신청한 사람이 있는데 글이 사라지면 안 되고, 회원을 지우면 신청 인원 계산이 어긋나기 때문이다.
     <img src="/images/assignment/자바_11주차_연습2.png">
 
+
+## 12주차 | Websocket 실시간 알림 
+
+### 실행 내용
+1. 남은 자리 실시간
+    - 1단계 : websocket 켜기
+        - 1) 의존성 : pom.xml을 수정하여 WebSocket+STOMP의 실시간 알림을 위한 의존성을 추가한다. 
+        - 2) 시큐리티 : SecurityConfig.java를 수정하여 "/ws"를 추가, 남은 자리는 비로그인도 볼 수 있도록 설정한다. (개인 알림은 로그인한 사람만 받는다.)
+        <img src="/images/assignment/자바_12주차_1.png">
+    - 2단계 : 남은 자리 메세지 보내기 
+        - 1) 메세지 모양 : dto 폴더에 SeatMessage.java를 생성하여, 서버->모든 브라우저로 보내는 메시지를 JSON으로 변환해 전달한다. record는 getter 대신 postId()처럼 필드명으로 값을 꺼내며, '보내고 끝나는 메시지'에 활용이 어울린다.
+        - 2) 보내기 : EnrollmentService.java를 수정한다. '남은 자리'를 바로 보낼 수 있도록 스프링이 만들어 준 메시지 보내기 도구(SimpMessagingTemplate)를 세팅한다. 
+    - 3단계 : 커밋 뒤에 보내기 (이벤트)
+        - 신청 처리 중 메시지를 바로 보내면, 롤백되었는데도 "신청됨"이 화면에 나가 DB와 어긋날 수 있다. 그래서 서비스에서는 이벤트만 발행하고, 전송은 커밋이 끝난 뒤에 하도록 분리한다.
+        - 1) 리스너 : RealtimeNotifier.java를 생성하고 @TransactionalEventListener를 붙여, 커밋이 성공했을 때만 전송한다. (롤백되면 보내지 않는다.)
+        - 2) 이벤트 발행 : EnrollmentService.confirm() 안에서 직접 전송하던 두 줄을 publishEvent로 바꾼다.
+    - 4단계 : 모집글 쓴 사람에게 개인 알림 
+        - 남은 자리는 모두에게, '신청 알림'은 모집글을 쓴 사람(작성자) 에게만 보낼 수 있도록 설정한다. 
+        - 1) 메시지 및 리스너 : Notification.java를 생성한다. 서버에서 한 사람으로 보낼 수 있도록 받을 사람의 아이디를 지정한다.
+        - 2) 이벤트 발행 : EnrollmentService.java에 관련 내용을 추가한다. 모집글을 쓴 사람에게 알릴 수 있도록 convertAndSendToUser로 모집글 작성자에게만 /user/queue/notifications로 전송한다.
+        <img src="/images/assignment/자바_12주차_2.png">
+2. 신청, 댓글 알림 
+    - 13주차에서 계속 
+
+### 학습 기록
+1. WebSocket : 하나의 연결을 계속 열어 두고 서버와 클라이언트가 양방향으로 데이터를 주고받는 프로토콜이다. 실시간을 만드는 방법에 쓰이는, 자주 바뀌고 많은 사람이 봐야하는 경우에 이용된다.
+2. STOMP : websocket에서 쓰이는 약속이다. '구독-이 주소의 소식을 받는다', '발행-이 주소로 보낸다', '브로커-구독한 사람들에게 나눠 준다' 의 구조를 따른다. WebSocket 자체는 메시지 형식을 정하지 않아서, 그 위에 STOMP 같은 약속을 얹어 쓰는 것이다.
+
+### 연습문제 
+1. 신청기 개선 - 실시간 취소 
+    - 1) 이벤트 발행 : EnrollmentService.cancel()은 이미 @Transactional이므로, confirm()과 같은 방식으로 이벤트 두 줄만 추가한다.
+        - 남은 자리 : eventPublisher.publishEvent(SeatMessage.from(post)) -> /topic/seats를 구독한 모든 브라우저에 전달되어 '마감 -> 모집 중'으로 바뀐다.
+        - 취소 알림 : new Notification(작성자 아이디, "OO님이 '...' 신청을 취소했습니다.", postId) → 모집글 작성자 한 명에게만 전달된다. (내 글에 내가 취소하면 생략)
+    - 2) 순서 : appliedCount를 줄인 뒤에 이벤트를 만들어야 메시지에 감소된 숫자가 담긴다.
+    - 3) RealtimeNotifier는 SeatMessage, Notification 두 타입의 리스너가 이미 있어 수정하지 않았다.
+    - 확인 : 마감된 글을 취소하면 열어 둔 상세 화면이 새로고침 없이 '마감 -> 모집 중', 남은 자리 1로 바뀌고, admin 화면에 취소 알림 팝업이 뜬다.
+    <img src="/images/assignment/자바_12주차_연습1.png">
+
+2. 신청기 개선 - 댓글 알림 
+    - 1) 이벤트 발행 : CommentService.write()에서 댓글을 저장한 뒤 Notification 이벤트를 발행한다. 받는 사람(to)은 이름이 아니라 로그인 아이디(post.getAuthor().getUsername())를 사용한다.
+    - 2) @Transactional 추가 : 10주차의 write()에는 @Transactional이 없었다. 트랜잭션이 없으면 @TransactionalEventListener는 실행되지 않으므로, 이벤트를 던져도 알림이 오지 않는다. 그래서 write()에 @Transactional을 붙였다.
+    - 3) 확인 : student1이 admin의 글에 댓글을 달면 admin 화면에 팝업과 종 뱃지가 뜬다. admin이 자기 글에 댓글을 달면 알림이 없다. @Transactional을 잠시 빼고 실행하면 알림이 오지 않는 것도 확인했다.
+<img src="/images/assignment/자바_12주차_연습2.png">
+
+## 13주차 | 동시성 제어와 선착순 신청 
+
+### 실행 내용
+
+### 학습 기록
+
+### 연습문제 

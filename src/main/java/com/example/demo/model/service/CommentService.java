@@ -10,6 +10,10 @@ import com.example.demo.model.domain.Post;
 import com.example.demo.model.repository.CommentRepository;
 import com.example.demo.model.repository.MemberRepository;
 
+import org.springframework.context.ApplicationEventPublisher;        
+import org.springframework.transaction.annotation.Transactional;       
+import com.example.demo.model.dto.Notification;                       
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.AccessDeniedException;
@@ -24,11 +28,14 @@ public class CommentService {
     private MemberRepository memberRepository;
     @Autowired
     private PostService postService; // 글 찾기는 9주차 PostService 를 그대로 쓴다
+    @Autowired // [12주차 연습 (2)] 이벤트 발행 (보내기는 커밋 뒤에 RealtimeNotifier 가)
+    private ApplicationEventPublisher eventPublisher;
 
     public List<Comment> findByPost(Post post) { // 이 글의 댓글 목록
         return commentRepository.findByPostOrderByIdAsc(post);
     }
 
+     @Transactional // [12주차 연습 2] 이게 없으면 @TransactionalEventListener 가 실행되지 않는다
     public Comment write(Long postId, String content, String username) { // 댓글 쓰기
         if (content == null || content.isBlank() || content.length() > 500) {
             throw new IllegalArgumentException("댓글은 1~500자로 입력하세요.");
@@ -41,7 +48,16 @@ public class CommentService {
         comment.setPost(post); // 어느 글의 댓글인지
         comment.setAuthor(author); // 작성자는 서버가 정한다
         comment.setCreatedAt(LocalDateTime.now());
-        return commentRepository.save(comment); // INSERT
+        Comment saved = commentRepository.save(comment); // INSERT  <- return 을 지우고 변수에 담기
+
+        // [12주차 연습 2] 글쓴이에게 댓글 알림 (내 글에 내가 단 댓글은 생략)
+        String writer = post.getAuthor().getUsername();
+        if (!writer.equals(username)) {
+            eventPublisher.publishEvent(new Notification(writer,
+                    author.getName() + "님이 '" + post.getTitle() + "' 에 댓글을 남겼습니다.",
+                    post.getId()));
+        }
+        return saved; // <- return 은 맨 마지막에
     }
 
     public void delete(Long id) { // 댓글 삭제 (본인 또는 관리자)
@@ -52,7 +68,7 @@ public class CommentService {
         commentRepository.delete(comment); // DELETE
     }
 
-    private void checkWriter(Comment comment) { // 로그인한 사람이 댓글 작성자인지 → 아니면 403
+    private void checkWriter(Comment comment) { // 로그인한 사람이 댓글 작성자인지 -> 아니면 403
         String loginUsername = SecurityContextHolder.getContext().getAuthentication().getName();
         if (!comment.getAuthor().getUsername().equals(loginUsername)) {
             throw new AccessDeniedException("본인이 쓴 댓글만 삭제할 수 있습니다.");

@@ -79,6 +79,20 @@ public class EnrollmentService {
         return postIds.size();
     }
 
+    // @Transactional // 두 작업(신청 내역 삭제 + 인원 -1)을 한 트랜잭션으로
+    // public void cancel(Long enrollmentId, String username) {
+    // Enrollment enrollment = enrollmentRepository.findById(enrollmentId)
+    // .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청 내역이
+    // 없습니다."));
+    // if (!enrollment.getMember().getUsername().equals(username)) { // 본인 신청만 (남의
+    // 것은 403)
+    // throw new AccessDeniedException("본인 신청만 취소할 수 있습니다.");
+    // }
+    // Post post = enrollment.getPost();
+    // post.setAppliedCount(post.getAppliedCount() - 1); // save() 없이 변경 감지로 UPDATE
+    // enrollmentRepository.delete(enrollment); // DELETE 신청 내역
+    // }
+
     @Transactional // 두 작업(신청 내역 삭제 + 인원 -1)을 한 트랜잭션으로
     public void cancel(Long enrollmentId, String username) {
         Enrollment enrollment = enrollmentRepository.findById(enrollmentId)
@@ -89,5 +103,14 @@ public class EnrollmentService {
         Post post = enrollment.getPost();
         post.setAppliedCount(post.getAppliedCount() - 1); // save() 없이 변경 감지로 UPDATE
         enrollmentRepository.delete(enrollment); // DELETE 신청 내역
+
+        // [12주차 연습문제 1] 취소도 실시간 : 이벤트 두 줄 (커밋되면 RealtimeNotifier 가 보낸다)
+        eventPublisher.publishEvent(SeatMessage.from(post)); // 1) 남은 자리 -> 모든 브라우저 (마감 -> 모집 중)
+        String writer = post.getAuthor().getUsername();
+        if (!writer.equals(username)) { // 내 글에 내가 취소한 경우는 알림 생략
+            eventPublisher.publishEvent(new Notification(writer,
+                    enrollment.getMember().getName() + "님이 '" + post.getTitle() + "' 신청을 취소했습니다.",
+                    post.getId())); // 2) 취소 알림 -> 모집글 쓴 사람에게만
+        }
     }
 }
